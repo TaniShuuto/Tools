@@ -45,24 +45,8 @@ NOTE:
     UI文字列は、Windows + 日本語ロケール環境での文字化けを避けるため
     ASCII(英語)に統一しています(コメントは UTF-8 のまま影響ありません)。
 
-2026.07.20(見落とし修正): これまで udim_setup.py 導入前に作られたまま
-更新されておらず、TOOL_FILE_NAMES / シェルフボタン削除の対象に
-udim_setup.py・UDIMシェルフボタン・アイコン画像が一切含まれていなかった。
-install.py 側で udim_setup.py を導入した環境でアンインストールを実行しても、
-UDIM関連だけが残り続ける不具合があったため、install.py 側の定義
-(UDIM_LABEL 等)と対になるよう追加した。
-
 変更履歴:
-    1.0.0 (2026.07.24):
-        - このファイルにも install.py と同じ SemVer での __version__
-          管理を導入した(従来はバージョン番号を持たず、日付ベースの
-          コメントのみだった)。導入と同時に、install.py がコピーする
-          3つのアイコンのうち udim_setup_icon.png しか削除対象になって
-          おらず、maya_live_sync_icon.png / sp_to_aiStandardSurface_
-          icon.png がアンインストール後も残り続けていた見落としを修正
-          した(install.py の LIVESYNC_ICON_NAME / AISS_ICON_NAME と
-          同じ値をここでも独立して持ち、3つとも削除するようにした)。
-          この初回バージョンには、上記2026.07.20の修正も含まれている。
+    リポジトリ直下の CHANGELOG.md(sp_maya_livesync/uninstall.py の節)を参照。
 """
 
 __version__ = "1.0.0"

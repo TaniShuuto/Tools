@@ -1,7 +1,7 @@
 """
 anypath.bridge.diagnosis_controller  -  Bridge層: 自己診断画面のデータ収集・配線
 ================================================================================
-再設計計画書: AnyPath_再設計計画書_v1.md §2 柱1・柱3、§4.3
+再設計計画書: dev/docs/AnyPath/AnyPath_再設計計画書_v1.md §2 柱1・柱3、§4.3
 
 anypath.shell.diagnosis_panel.DiagnosisPanel はMaya APIに直接触れない
 「表示するだけ」のUIコンポーネント。本モジュールが実際のcmds呼び出し・
