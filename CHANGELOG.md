@@ -2,7 +2,27 @@
 
 このファイルは、各ツールのソースファイル冒頭に蓄積されていた日付入りの変更履歴コメントを移動したものです(2026-07-26)。内容は元のコメント/docstringをそのまま保持しています。
 
-## sp_maya_livesync/maya_live_sync.py
+
+2026-12-04: フォルダ構成を整理しました(各節の見出しは新しい場所で表記しています)。あわせて、各ソースの `__version__` 付近に書かれていた変更履歴もこのファイルへ移しました。
+
+## バージョン番号の付け方
+
+2026年7月20日、各ツールのバージョン表記をセマンティックバージョニング(`MAJOR.MINOR.PATCH`)へ統一しました。それ以前は下表の通り、ファイルごとに異なる独自の表記(日付ベース、整数連番、コメント内ハードコード)が使われていました。
+
+* **MAJOR**: 設定ファイル形式の変更など、既存環境で互換性が崩れる変更
+* **MINOR**: 後方互換のある機能追加
+* **PATCH**: 後方互換のあるバグ修正
+
+| ファイル | 旧バージョン表記 | 新バージョン(1.0.0起点) |
+| --- | --- | --- |
+| maya_live_sync.py | `2026.07.17-02`(日付ベース) | `1.0.0` |
+| sp_live_sync_plugin.py | `2026.07.19-04`(日付ベース) | `1.0.0` |
+| udim_setup.py | `v5`(独自の整数連番) | `1.0.0` |
+| sp_to_aiStandardSurface.py | `v2.1`(コメント内ハードコード) | `1.0.0` |
+
+各ファイルのバージョンは独立して管理しています(ファイルごとに変更頻度・改修内容が異なるため)。
+
+## sp_maya_livesync/maya/maya_live_sync.py
 
 ### モジュールdocstring(Phase 1〜複数プロジェクト対応)
 
@@ -757,7 +777,7 @@ Phase 3(実機テストのフィードバックを受けた恒久対応 + GUI直
  修正のため、PATCHを上げる。
 ```
 
-## sp_maya_livesync/sp_live_sync_plugin.py
+## sp_maya_livesync/substance_painter/sp_live_sync_plugin
 
 ### モジュールdocstring(Phase 1〜複数プロジェクト対応)
 
@@ -1247,7 +1267,7 @@ Phase 3(実機テストのフィードバックを受けた恒久対応 + GUI直
     - 切り替え結果の uv_fills に prior を足す。skipped の合計は変えない。
 ```
 
-## sp_maya_livesync/uvremap_rebase.py
+## sp_maya_livesync/maya/uvremap_rebase.py
 
 ```
 2026.10.21(RB-d2):
@@ -1256,7 +1276,107 @@ Phase 3(実機テストのフィードバックを受けた恒久対応 + GUI直
     - 完了処理が再試行の上限に達した依頼は以後の poll で状態ファイルを読まない。表示は上限に達した文言のまま。
 ```
 
-## sp_maya_livesync/sp_to_aiStandardSurface.py
+## sp_maya_livesync/maya/sp_to_aiStandardSurface.py
+
+### ソース内コメントから移動した履歴(〜1.1.0)
+
+```text
+ ------------------------------------------------------------
+ 旧v2.1 変更履歴 (displacement修正):
+   - 以前はheight/displacement用のfileノードのoutColorRを
+     displacementShader.displacementへ直接接続していた。標準的な
+     0-1のグレースケールハイトマップは0.5が「変位なし」の中間値と
+     なるため、生の値をそのまま渡すと (平均輝度 * scale) 分だけ
+     サーフェス全体が外側へ膨張して見える不具合があった。
+   - remapValueノードで0-1を-0.5..0.5へ再マップしてから
+     displacementShaderへ渡すことで、0.5が変位ゼロの基準値になる。
+     これはmaya_live_sync.pyのcreate_shader_network()で既に
+     採用している方式と同じで、両ツール間の一貫性を保っている。
+   - displacementShader.scaleは、属性が存在する場合はMayaの既定値
+     1.0(テスト用ジオメトリには強すぎることが多い)のままにせず、
+     控えめな初期値(0.1)に設定する。レンダービューで確認しながら
+     後から調整すること。
+   - 短いリマインダーを表示する: Arnoldのdisplacementは、メッシュ
+     シェイプ側のSubdivision(aiSubdivType = catclark/linear,
+     iterations)とBounds Padding(aiDispPadding)の設定も必要。
+     本スクリプトは意図的にメッシュシェイプには触れないため、
+     その設定は手動で行うこと。
+
+2026.07.20: バージョン表記をセマンティックバージョニング
+(MAJOR.MINOR.PATCH)へ移行。ツール群として初めて正式にバージョン番号を
+割り当てる区切りとして 1.0.0 からスタートする(このコミット以前は
+コメント内ハードコードの独自表記 "v2.1" だった。旧番号との対応は
+README.mdの「バージョン履歴」節を参照)。以降は他3ファイルと同じ
+SemVer のルールに従う:
+  MAJOR: 設定ファイル形式の変更など、既存環境で互換性が崩れる変更
+  MINOR: 後方互換のある機能追加
+  PATCH: 後方互換のあるバグ修正
+
+2026.07.24(緊急バグ修正):
+  (1) TEXTURE_PATTERNS の baseColor が辞書の先頭にあり、その
+      catch-all正規表現がemissive/specularより先に判定されるため、
+      "..._EmissiveColor.png"/"..._SpecularColor.png" のような
+      ファイルが誤ってbaseColorとして配線されていた。baseColorの
+      catch-allパターンを辞書の最後へ移動し、正規表現自体にも
+      specular/emissiveを除外する否定先読みを追加した。
+  (2) _connect_displacement() がremapValue/displacementShaderを
+      無条件で新規作成しており、同じマテリアルに対してassign_
+      textures_for_prefix()を2回実行するとノードが二重生成され、
+      古いものがシーンに孤児として残っていた。_get_or_create_
+      material()と同じ「決定的な名前で既存ノードを再利用する」
+      方式に揃えた。
+いずれも既存の動作を壊さない不具合修正のため、SemVerのルールに従い
+PATCHを上げる。
+
+2026.07.30(機能追加・不具合対応): テクスチャフォルダ欄の自動入力が
+「install.pyのシェルフボタン(AISS_COMMAND)を押した瞬間の1回きり」
+だったため、以下の症状が実機で報告されていた:
+  - SP側で「プロジェクト保存 -> Final書き出し完了」が終わる前に
+    ボタンを押すと、maya_live_sync.py側のactive_final_subfolderが
+    まだ更新されておらず、古いプロジェクトのフォルダが入る。
+  - ボタンを押した後にSP側でプロジェクトを切り替えても、ウィンドウを
+    閉じて開き直すまで追従しない。
+maya_live_sync.py側は「監視ON/OFFやreload処理のたびに共有設定を
+読み直して追従する」設計であるのに対し、本ファイルだけが「外部
+(install.py)からの一度きりの注入」に依存しており非対称だった。
+対応として、本ファイル自体に以下を追加した:
+  - show_ui() でウィンドウを開いた瞬間に maya_live_sync.load_config()
+    を読み、Finalフォルダ(final_export_dir + active_final_subfolder)
+    を自動入力する(_get_final_target_from_live_sync())。
+  - ウィンドウを開いている間、idle scriptJob(parent=WIN_MAINで
+    ウィンドウと連動して自動破棄)で定期的に共有設定を読み直し、
+    フォルダ欄が自動入力由来のままなら追従させる
+    (_idle_refresh_dir_field() / _refresh_dir_field_from_config())。
+    これにより「ウィンドウを開けっぱなしにしていれば、SP側の同期
+    スタートやプロジェクト保存に自動で追従する」を実現する
+    (maya_live_sync.py側の変更は不要で、共有設定ファイルを読むだけ)。
+  - ユーザーがフォルダ欄を手動編集(直接入力または「参照...」)したら
+    自動追従を止め、ステータスラベルで「手動入力中」と明示する
+    (_on_dir_field_manually_changed() / _mark_as_manual())。
+    「自動入力に戻す」ボタン(_reset_to_auto_path())で解除できる。
+  - 「フォルダをスキャン」実行時は、必ず一度 maya_live_sync の最新値で
+    フォルダ欄を確定させてから、その確定後の値でスキャンする
+    (読み込みとスキャンを1つの関数呼び出しの中で連続実行することで、
+    「表示上は新しいパスだが実際にスキャンしたのは古いパス」という
+    食い違いを防ぐ)。実際にスキャンしたパスは popup(inViewMessage)
+    とログの両方に表示する。スキャンで使ったフォルダは scanned_dir
+    として固定保持し、ウィンドウを開いたままの自動追従でフォルダ欄が
+    後から変わっても、「マテリアルを作成」ボタンはスキャン時と同じ
+    フォルダを対象にする(スキャン結果と作成対象の食い違いを防ぐ)。
+GUIの追加(ステータスラベル・ボタン)のみで、assign_textures_for_prefix()
+等のマテリアル生成ロジック自体には手を入れていないため、SemVerの
+ルールに従いMINORを上げる。
+
+2026.12.04(不具合修正): チャンネル判定を「辞書順で名前のどこかに含まれる
+か」から「名前のどの位置に識別子があるか」へ変更した。マテリアル名に
+ao/nor/gloss/metal 等を含むと(例: M_kao_BaseColor)、BaseColor 等が別
+チャンネルと誤判定され別マテリアルに分かれていた。あわせて、Glossiness
+の反転判定もファイル名全体ではなく判定された識別子で行うようにした。
+詳細は _classify_texture_name() 直前のコメントを参照。既存の正しく
+判定できていた命名の結果は変えない不具合修正のため PATCH を上げる。
+```
+
+### 1.1.1 以降
 
 ```
 2026.12.04(1.1.1):
@@ -1264,4 +1384,357 @@ Phase 3(実機テストのフィードバックを受けた恒久対応 + GUI直
     - チャンネル判定を「辞書順で名前のどこかに含まれるか」から「名前のどの位置に識別子があるか」へ変更。優先順は 末尾 → 先頭 → 単語として独立した最も後ろの識別子 → 区切りを問わず最も後ろの識別子。同じ段では長い(具体的な)識別子を優先する。区切りは _ - . 空白と camelCase 境界。
     - プレフィックス抽出も同じ判定結果から行うようにした。_Normal_OpenGL / _EmissiveColor / _BaseColor_v2 のような名前も同じセットにまとまる。
     - Glossiness の反転判定を、ファイル名全体ではなく判定された識別子で行う(M_glossy_hair_Roughness が反転されていた)。
+```
+
+## sp_maya_livesync/maya/udim_setup.py
+
+### ソース内から移動した履歴
+
+```text
+2026.07.20: バージョン表記をセマンティックバージョニング(MAJOR.MINOR.PATCH)
+へ移行。これまで __version__ 変数を持たず、ファイル冒頭docstringと
+TITLE文字列に "v5" とハードコードしていたが、ツール群として初めて
+正式にバージョン番号を割り当てる区切りとして 1.0.0 からスタートする
+(旧 "v5" 表記との対応はREADME.mdの「バージョン履歴」節を参照)。
+以降は maya_live_sync.py / sp_live_sync_plugin.py と同じ SemVer の
+ルールに従う:
+  MAJOR: 設定ファイル形式の変更など、既存環境で互換性が崩れる変更
+  MINOR: 後方互換のある機能追加
+  PATCH: 後方互換のあるバグ修正
+
+2026.07.24(緊急バグ修正): _connect_displacement() が remapValue/
+displacementShader を無条件で新規作成しており、同じオブジェクトに
+対して setup_udim_material() を2回実行するとノードが二重生成され、
+古いものがシーンに孤児として残っていた。呼び出し元が渡すnode_idを
+使い、他のノード種別(file/aiNormalMap/reverse等)と同じ命名規則で
+既存ノードを再利用するよう修正した。既存の動作を壊さない不具合
+修正のため、SemVerのルールに従いPATCHを上げる。
+
+2026.08.01(不具合修正): file ノードの colorSpace を setAttr で明示指定
+しても、Maya の Color Management Preferences 内 Input Color Space
+Rules がファイル名パターン一致時に colorSpace を再上書きし、結果的に
+全チャンネルが sRGB になってしまう環境依存の不具合を修正。
+fileTextureName 設定前に ignoreColorSpaceFileRules を True にして
+グローバルルールの適用を無効化し、CHANNEL_VARIANTS で指定した
+colorSpace が確実に反映されるようにした。既存の動作を壊さない
+不具合修正のため、SemVerのルールに従いPATCHを上げる。
+
+2026.08.02(重要・不具合修正): uvTilingMode / fileTextureName を setAttr
+で直接設定した場合、Maya UI上での手動編集（ファイルダイアログでの選択、
+直接入力の確定）時に走る「実在するUDIMタイルをディスクスキャンして
+解決する」内部コールバックが発火しないことが判明した。この結果、
+fileノードの属性値自体は正しくても、Mayaの内部ではタイル未解決状態の
+ままになり、ビューポート表示（毎フレーム逐次読み直すため実害が
+出にくい）とArnoldレンダー（シーンエクスポート時に一度だけ内部状態を
+引き継ぐため未解決のまま反映される）とで挙動が食い違う原因になって
+いた。運用上は「Hypershadeで対象fileノードのGenerate Previewボタンを
+押すと直る」という現象として観測されていたが、これは同ボタンの副作用
+として上記のタイル解決処理が呼ばれていたためである。
+対策として、fileTextureName確定直後に generateUvTilePreview を明示的に
+呼び出し、その場でタイル解決を強制する _resolve_udim_tiles() を追加した。
+既存の動作を壊さない不具合修正のため、SemVerのルールに従いPATCHを上げる。
+```
+
+## sp_maya_livesync/install.py
+
+### 1.0.5 以降
+
+```
+2026.12.04(1.0.5):
+    - 配布フォルダの整理に合わせ、install.py の隣の maya/ フォルダからファイルをコピーするようにした。maya/ が無い場合は従来どおり install.py と同じフォルダから探す。
+```
+
+### ソース内から移動した履歴
+
+```text
+変更履歴:
+    1.0.4 (2026.07.26):
+        - _destroy_stale_livesync_window() が旧Watcherを止める際に
+          watcher.stop(reason="manual") を使っていたため、
+          watch_enabled=False がディスクへ永続化され、直後に作られる
+          新しいLiveSyncWindowの「前回終了時に監視がONだった場合は
+          自動的に再開する」機能が、たった今自分自身が書いたFalseを
+          読んでしまい、再インストールのたびに監視だけがOFFに戻る
+          不具合を修正(ユーザー報告: 「再インストール後にSPプロジェクト
+          連携が切れる」)。SPプロジェクトとの紐付け自体は元々消えて
+          いなかったが、監視の自動再開が働かなくなっていた。
+          watcher.stop(reason="reinstall") へ変更し、監視フォルダの
+          解除は行いつつwatch_enabledの値は変更しないようにした
+          (maya_live_sync.py側 LiveSyncWatcher.stop() の対応する
+          変更もあわせて必要、詳細はそちらのdocstring参照)。
+    1.0.3 (2026.07.24):
+        - AISS_COMMAND(シェルフボタンの起動コマンド文字列、シェルフの
+          .melファイルへそのまま永続化される)に日本語コメント行が直接
+          埋め込まれており、本ファイル自身の方針(39-41行目、シェルフ
+          埋め込み文字列はASCIIのみに保つ)に反していた不具合を修正。
+          該当コメントをPython側の通常コメントへ移動した。
+        - uninstall.py側の見落とし(アイコン削除がudim_setup_icon.pngの
+          みで、maya_live_sync_icon.png / sp_to_aiStandardSurface_icon.png
+          がアンインストール後も残り続けていた)にあわせた対応として、
+          uninstall.py にも本ファイルと同じアイコン定数を追加した
+          (uninstall.py側の変更点、詳細はそちら参照)。
+    1.0.2 (2026.07.20):
+        - シェルフボタンのツールヒント(annotation)を、ホバーしただけで
+          機能が伝わるよう全ボタンで文言を統一・具体化。
+          「ツール名: 何をするか」の2段構成に揃えた。
+            - LiveSync: "SP -> Maya Live Sync : open the live sync
+              window" (何が起きるか不明瞭) ->
+              "Live Sync: auto-reload SP textures in Maya as you
+              paint (open the monitor window)" (SPで塗った内容が
+              Mayaへ自動反映される、という挙動を明記)
+            - aiSS  : 語順を他ボタンと揃え、"aiSS:" 接頭辞を追加
+            - UDIM  : 同上。UDIMタイル単位で処理される点を明記
+    1.0.1 (2026.07.20):
+        - LiveSync / aiSS シェルフボタン専用のアイコン画像
+          (maya_live_sync_icon.png / sp_to_aiStandardSurface_icon.png)
+          に対応。従来はこの2つのボタンだけ Maya 標準アイコンのままで
+          あった(UDIMボタンのみ専用アイコン対応済みだった)ため統一した。
+          専用アイコンが同じフォルダに無い場合は、これまで通り標準の
+          pythonFamily.png にフォールバックする。
+    1.0.0:
+        - 初版(SemVer導入)。
+```
+
+## sp_maya_livesync/uninstall.py
+
+### ソース内から移動した履歴
+
+```text
+2026.07.20(見落とし修正): これまで udim_setup.py 導入前に作られたまま
+更新されておらず、TOOL_FILE_NAMES / シェルフボタン削除の対象に
+udim_setup.py・UDIMシェルフボタン・アイコン画像が一切含まれていなかった。
+install.py 側で udim_setup.py を導入した環境でアンインストールを実行しても、
+UDIM関連だけが残り続ける不具合があったため、install.py 側の定義
+(UDIM_LABEL 等)と対になるよう追加した。
+
+変更履歴:
+    1.0.0 (2026.07.24):
+        - このファイルにも install.py と同じ SemVer での __version__
+          管理を導入した(従来はバージョン番号を持たず、日付ベースの
+          コメントのみだった)。導入と同時に、install.py がコピーする
+          3つのアイコンのうち udim_setup_icon.png しか削除対象になって
+          おらず、maya_live_sync_icon.png / sp_to_aiStandardSurface_
+          icon.png がアンインストール後も残り続けていた見落としを修正
+          した(install.py の LIVESYNC_ICON_NAME / AISS_ICON_NAME と
+          同じ値をここでも独立して持ち、3つとも削除するようにした)。
+          この初回バージョンには、上記2026.07.20の修正も含まれている。
+```
+
+## AnyPath/AnyPath.py
+
+### ソース内から移動した履歴
+
+```text
+変更履歴:
+    1.4.3 (2026.08.01):
+        - ユーザー報告対応（「SourceImagesの中身をすべて別の場所に移動
+          させて実験したところ、普通のプロジェクトでは正常動作したが、
+          大量にリファレンスが集まっているプロジェクトではMayaが毎回
+          必ずクラッシュする」。切り分けの結果「シーンを開こうとすると
+          問答無用でクラッシュ」と判明）: 従来、_run_resolution_pass()
+          （内部で未解決リファレンスの数だけ reference_repath.
+          reload_reference、すなわち cmds.file(loadReference=...) を
+          連続実行する）を kAfterOpen コールバックの中から直接・同期的に
+          呼んでいた。シーンオープンの完了通知であるkAfterOpenの最中に
+          さらに参照操作を行うのはMayaの既知の不安定要因（オープン処理が
+          完全に片付いていない状態への再入操作になる）で、リファレンス
+          数が少ない通常のプロジェクトでは表面化しなかったが、大量の
+          reload_reference連続呼び出しにより確率的にクラッシュしていた
+          と考えられる。_on_after_open() / _on_after_import_or_reference()
+          を改修し、maya.utils.executeDeferred() で実処理
+          （_run_resolution_pass_safely、新設のtry/except保護付き
+          ラッパー）を1フレーム後方へ退避させるようにした。これにより
+          コールバック自体は即座に完了し、Mayaがオープン処理・参照周りの
+          内部状態を完全に片付け終えたアイドルタイミングで解決処理が
+          走るようになる。executeDeferred自体が使えない異常環境では
+          従来通りの同期実行にフォールバックする。
+        - 後方互換性: PATCH。挙動としては解決処理のタイミングが
+          「シーンオープン完了と同フレーム」から「その直後のアイドル
+          タイミング」へ1フレーム程度遅延するのみで、処理内容・結果は
+          変わらない。
+    1.4.2 (2026.08.01):
+        - ユーザー報告対応（「TESTをリファレンス参照しているTEST2で、
+          TEST移動後にTEST2を開いても全て正常だと出てしまう」→
+          原因切り分けの結果「先に出てくるMayaの純正機能のリファレンス
+          ポップアップをスキップを押さなければ認識できない」と判明）:
+          Mayaは参照先ファイルが見つからないシーンを開く際、標準の
+          モーダルダイアログ（Reference Not Found）を出し、ユーザーが
+          応答するまで MSceneMessage.kAfterOpen 自体が発火しない。
+          このためダイアログに気づかず放置すると、AnyPathの解決フロー
+          （_run_resolution_pass）が一度も走らないまま「全て正常」に
+          見えていた。_suppress_file_reference_prompts() を新設し、
+          _initialize_engine() の中（mode!="off"の場合のみ）で
+          cmds.file(prompt=False) を設定するようにした。これにより
+          この種の確認ダイアログ自体がMayaセッション全体で出なくなり、
+          シーンを開いた直後にAnyPathの自動解決フローが即座に走る
+          ようになる。
+        - 副作用の明記: promptの抑制はMayaセッション全体に効くため、
+          AnyPath以外のシーンオープン時にも同種のダイアログが出なく
+          なる。uninitializePlugin側では意図的に元の値へ戻していない
+          （他ツールが既にFalseにしていた可能性を考慮し、安易な復元は
+          避けた）。
+        - 後方互換性: PATCH。設定ファイルの形式・既存APIには影響しない。
+          挙動差はMaya標準ダイアログの表示有無のみ。
+    1.4.1 (2026.08.01):
+        - ユーザー報告対応（「適用ボタンを押してもちゃんと反映は
+          されるのですが表示が消えない」）: _apply_single_resolution()
+          が適用に成功した際、開いたままの要確認パネル
+          (_review_panel_instance) があれば review_panel.py 1.4.1で
+          新設した ReviewPanel.remove_row() を呼び、その行をUI上から
+          取り除くようにした。「これでOK」「複数候補の適用」「違う
+          （ファイルを選ぶ）」「すべてこれでOK」は全て
+          _apply_single_resolution() を経由するため、この1箇所の修正で
+          4操作すべてに効く。_on_reference_reload() も同様に、成功時
+          ReviewPanel.remove_reference_row() を呼んで参照シーン
+          セクションの行を消すようにした。
+        - 後方互換性: PATCH。UI更新はtry/exceptで保護しており、
+          パネルが閉じている場合や更新に失敗した場合も適用処理自体の
+          成否には影響しない。
+    1.4.0 (2026.07.31):
+        - ユーザー指摘対応（「そもそもプロジェクトファイルmbなども
+          対象なのか」）: 未解決リファレンス(.mb/.ma)にも、テクスチャと
+          全く同じCore解決カスケード(S0〜S5)を適用するようにした。
+          新設した _resolve_unresolved_references() が
+          list_unresolved_references() の結果をCoreの resolve_all() へ
+          通し、EXACT/HIGHは自動的に reload_reference() で復旧する。
+          REVIEW/FAILEDのみ要確認パネルへ残り、UnresolvedReference.
+          candidates に解決候補が入った状態で表示される（review_panel.py
+          1.3.0の ReferenceSectionWidget 改修により、テクスチャの行と
+          同じ「これでOK／違う」の2択で表示されるようになった）。
+          これにより、「マテリアル（テクスチャ）は自動で候補が出るのに
+          シーン参照は候補すら出ず毎回手動」という非対称な状態が解消
+          された。
+        - 後方互換性: MINOR。_run_resolution_pass() の内部処理順序に
+          リファレンス解決のCore呼び出しが追加されたが、外部インター
+          フェース（コールバック登録・.mod形式・設定ファイル形式）には
+          変更なし。
+    1.3.0 (2026.07.31):
+        - ユーザー指摘対応（「確認は右下の通知からのみしかアクセス
+          できない。Scriptエディタの他のエラーや警告に上書きされて
+          しまいアクセスできなくなる」）:
+          (1) 通知トースト（_maybe_notify_review）を自動で消えない
+              仕様に変更した（duration_ms=8000 -> None）。利用者が
+              明示的にクリックする（開く）か右クリックする（閉じる）
+              まで画面右下に残り続ける。同じ内容のトーストが積み
+              重ならないよう、新しい通知を出す前に前回分を閉じるように
+              した。
+          (2) 自己診断画面（第1階層、「直近に自動で直した内容」
+              セクション）に、確認が必要な項目がある場合だけ
+              「確認する（n件）」ボタンを表示するようにした
+              （diagnosis_panel.py 1.2.0の set_recent_summary 拡張、
+              open_review_panel_requested シグナル新設）。
+              diagnosis_controller.open_and_populate() に
+              on_open_review_panel コールバックを追加し、
+              _open_self_diagnosis() から _open_review_panel を渡す
+              ようにした。これで通知を見逃した／閉じてしまった後でも、
+              メニューの「AnyPath の状態を確認」から自己診断画面を開けば
+              いつでも要確認パネルへアクセスできる。
+          (3) _open_review_panel() は呼ばれた際に残っている通知トースト
+              があれば併せて閉じるようにした（役目が重複するため）。
+        - 後方互換性: MINOR。show_non_modal_toast()のduration_ms引数、
+          open_and_populate()のon_open_review_panel引数はいずれも
+          省略可能なキーワード引数として追加した。
+    1.2.1 (2026.07.31):
+        - 緊急バグ修正（ユーザー報告: 「探す場所でフォルダを追加すると
+          一度ウィンドウが一瞬で再表示され何度選択しても追加されない」）:
+          diagnosis_controller.open_and_populate() が探索ルートの追加/
+          削除のたびにパネルを閉じて再帰的に自分自身を呼び出しており、
+          その再帰呼び出しに渡す config_report が最初にパネルを開いた
+          時点のスナップショットのままだったため、新しく作られたパネルにも
+          「追加前」の一覧しか表示されなかった（詳細は
+          diagnosis_controller.py 1.2.1 の変更履歴を参照）。
+          _open_self_diagnosis() から open_and_populate() を呼ぶ際、
+          config_report_provider=_load_core_config を渡すよう変更した。
+          これにより追加/削除後は _load_core_config() で設定を読み直し、
+          既存のパネルの探索ルート表示だけをその場で更新するようになり、
+          パネルの開閉自体が発生しなくなった。
+        - 後方互換性: PATCH。
+    1.2.0 (2026.07.30):
+        - 再設計計画書 v1 に基づく大幅改修。
+          (1) メニューを「一時的に停止する(off)」「停止を解除して
+              再開する(auto)」の2項目から、トグル1項目
+              「AnyPathを一時停止する」（チェック可能メニュー項目）へ
+              統合した。§2 柱3「モードは実質2つに削減」に対応。
+              report_only（検証モード）は日常導線から排除し、環境変数
+              ANYPATH_MODE経由でのみ有効化可能な内部モードとした
+              （_load_core_config自体は変更なし。UIから触れなくした
+              だけであり、既存の環境変数上書き機構はそのまま機能する）。
+          (2) _run_resolution_pass() の末尾に要確認パネルの自動起動
+              配線を新設した（_maybe_show_review()）。旧実装は
+              review_panel.py が存在するにもかかわらず AnyPath.py 側に
+              一切の呼び出し配線が無く、要確認が発生しても利用者には
+              メニューラベルの件数表示以外に気づく手段が無かった
+              （バグに近い未実装状態）。再設計計画書 §3 シナリオBの
+              「小さな通知→クリックで2行だけの確認画面」を実現する
+              ため、全て自動解決した場合は何も出さず、REVIEW/FAILED/
+              未解決参照が1件でもあれば非モーダルの控えめな通知
+              （show_non_modal_toast）を出し、クリックで要確認パネルを
+              開く導線を実装した。
+          (3) 要確認パネルの「これでOK」「違う」「すべてこれでOK」
+              各アクションに対応するBridge側ハンドラ
+              （_apply_single_review_result 等）を新設し、適用結果を
+              ログへ記録するようにした（§6.7の記録要件を要確認パネル
+              経由の修復にも適用する）。
+        - 後方互換性: MINOR。コールバック登録・.mod形式・設定ファイル
+          形式には変更なし。メニュー項目名の変更を伴うため、既存の
+          自動化スクリプト等がメニューラベル文字列に依存していた場合は
+          影響を受けうる（が、そのような外部依存は想定されていない）。
+    1.1.2 (2026.07.31):
+        - 緊急バグ修正（ユーザー報告: 「自己診断画面で状態=off、モード=off
+          のまま何をしても反応しない」）: メニューの「一時的に停止する
+          (off)」(_toggle_off) は _state["mode"]="off" を設定するのみで、
+          これを元に戻すメニュー項目が存在しなかった。_state["mode"]が
+          "off"のままだと _run_resolution_pass() の冒頭で即returnする
+          ため、探索ルート追加・要確認パネル・自動修復など一切の機能が
+          動かなくなり、しかも利用者が自力で復帰する手段がUI上に
+          無かった（§6.5「メニューから1クリックでoffへ一時切り替え
+          できるようにし、実質的な『効果の取り消し』とする」の実装時、
+          "取り消しの取り消し"を提供し忘れていた）。
+          _toggle_on() を新設し、メニューへ「停止を解除して再開する
+          (auto)」項目を追加した。設定ファイルを再読込し、そこに
+          書かれているモード（既定はauto）へ復帰する。
+        - 後方互換性: PATCH。既存の設定ファイル形式・コールバック仕様・
+          .mod形式への影響なし。
+    1.1.1 (2026.07.31):
+        - 緊急バグ修正（ユーザー報告: 「メニューバー自体が見つからない」）:
+          initializePlugin() が maya.api.OpenMaya（新API/OpenMaya2）の
+          MFnPlugin を使っているにもかかわらず、Mayaのプラグイン
+          ローダーへ「新APIを使う」ことを伝える maya_useNewAPI() マーカー
+          関数が無かったため、ローダーが旧API形式の MObject を渡して
+          しまい、initializePlugin() 内の
+          om2.MFnPlugin(mobject, ...) が
+          "TypeError: argument 1 must be OpenMaya.MObject, not MObject"
+          で失敗していた。Script Editorには
+          "Failed to call script initialize function" とだけ表示され、
+          原因が非常に分かりにくい形で発現していた。
+          この失敗により initializePlugin() 全体が Maya のプラグイン
+          ローダー側の例外ハンドラで止まり、_create_menu_safely() まで
+          到達しなかったため、§12-5で要求している「本体が停止しても
+          メニューだけは残る」設計が機能していなかった
+          （本体側のtry/exceptはinitializePlugin関数の"中"でしか効かず、
+          MFnPlugin生成の失敗はそれより前の、Mayaローダー側のC++層で
+          発生していたため、Python側のtry/exceptで捕捉できる範囲の
+          外側だった）。
+          maya_useNewAPI() を追加し、Mayaローダーが新API形式の
+          MObject を渡すようにして解消した。
+        - 後方互換性: PATCH。既存の設定ファイル形式・コールバック仕様・
+          .mod形式への影響なし。
+    1.1.0 (2026.07.30):
+        - Bridge層（収集・解決・適用・ログ）とShell層（自己診断画面）を
+          統合。_on_after_open / _on_after_import_or_reference から
+          _run_resolution_pass() を呼び出し、実際に
+          collector.collect_all() -> snapshot_after_open() ->
+          Gate0 G2観測 -> core.resolve_all() -> applier.apply_resolutions()
+          -> logger.log_apply_outcomes() -> 未解決リファレンス/XGen検出 ->
+          Gate0 G4観測、という一連の解決フローが動くようにした。
+          _open_self_diagnosis() は anypath.shell.diagnosis_panel の
+          PySide6画面をanypath.bridge.diagnosis_controller経由で開く
+          ように変更し、失敗時は従来のconfirmDialog簡易表示
+          （_open_self_diagnosis_fallback）へ後方互換的にフォールバック
+          する。_state辞書に last_results/last_outcomes/
+          last_unresolved_references/last_xgen_issues を追加。
+        - 後方互換性: MINOR。既存の起動シーケンス・コールバック登録・
+          .mod形式には変更なし。設定ファイル形式にも変更なし。
+    1.0.0 (2026.07.30):
+        - 初版。設計書 v2.1 §2.2〜§2.4, §4.1, §6.1 に基づき新規作成。
 ```

@@ -2,12 +2,13 @@
 install.py  -  SP -> Maya Live Sync : Maya drag-and-drop installer
 ================================================================================
 使い方:
-    この install.py を、maya_live_sync.py / sp_to_aiStandardSurface.py と
-    同じフォルダに置いたまま、Maya のビューポート(3D画面)へドラッグ&ドロップ
-    するだけ。
+    この install.py を、隣の maya/ フォルダごと置いたまま、Maya の
+    ビューポート(3D画面)へドラッグ&ドロップするだけ。
+    (maya/ が無い場合は、従来どおり install.py と同じフォルダから探す)
 
 やっていること(自動):
-    1. 同じフォルダにある下記ファイルを Maya の scripts フォルダへコピー
+    1. maya/ フォルダ(無ければ同じフォルダ)にある下記ファイルを
+       Maya の scripts フォルダへコピー
          - maya_live_sync.py            (ライブ同期 本体・必須)
          - sp_to_aiStandardSurface.py   (Final取り込み・マテリアル一括生成・任意)
          - udim_setup.py                (UDIMテクスチャ自動セットアップ・任意)
@@ -41,54 +42,10 @@ NOTE:
     ASCII(英語)に統一しています(コメントは UTF-8 のまま影響ありません)。
 
 変更履歴:
-    1.0.4 (2026.07.26):
-        - _destroy_stale_livesync_window() が旧Watcherを止める際に
-          watcher.stop(reason="manual") を使っていたため、
-          watch_enabled=False がディスクへ永続化され、直後に作られる
-          新しいLiveSyncWindowの「前回終了時に監視がONだった場合は
-          自動的に再開する」機能が、たった今自分自身が書いたFalseを
-          読んでしまい、再インストールのたびに監視だけがOFFに戻る
-          不具合を修正(ユーザー報告: 「再インストール後にSPプロジェクト
-          連携が切れる」)。SPプロジェクトとの紐付け自体は元々消えて
-          いなかったが、監視の自動再開が働かなくなっていた。
-          watcher.stop(reason="reinstall") へ変更し、監視フォルダの
-          解除は行いつつwatch_enabledの値は変更しないようにした
-          (maya_live_sync.py側 LiveSyncWatcher.stop() の対応する
-          変更もあわせて必要、詳細はそちらのdocstring参照)。
-    1.0.3 (2026.07.24):
-        - AISS_COMMAND(シェルフボタンの起動コマンド文字列、シェルフの
-          .melファイルへそのまま永続化される)に日本語コメント行が直接
-          埋め込まれており、本ファイル自身の方針(39-41行目、シェルフ
-          埋め込み文字列はASCIIのみに保つ)に反していた不具合を修正。
-          該当コメントをPython側の通常コメントへ移動した。
-        - uninstall.py側の見落とし(アイコン削除がudim_setup_icon.pngの
-          みで、maya_live_sync_icon.png / sp_to_aiStandardSurface_icon.png
-          がアンインストール後も残り続けていた)にあわせた対応として、
-          uninstall.py にも本ファイルと同じアイコン定数を追加した
-          (uninstall.py側の変更点、詳細はそちら参照)。
-    1.0.2 (2026.07.20):
-        - シェルフボタンのツールヒント(annotation)を、ホバーしただけで
-          機能が伝わるよう全ボタンで文言を統一・具体化。
-          「ツール名: 何をするか」の2段構成に揃えた。
-            - LiveSync: "SP -> Maya Live Sync : open the live sync
-              window" (何が起きるか不明瞭) ->
-              "Live Sync: auto-reload SP textures in Maya as you
-              paint (open the monitor window)" (SPで塗った内容が
-              Mayaへ自動反映される、という挙動を明記)
-            - aiSS  : 語順を他ボタンと揃え、"aiSS:" 接頭辞を追加
-            - UDIM  : 同上。UDIMタイル単位で処理される点を明記
-    1.0.1 (2026.07.20):
-        - LiveSync / aiSS シェルフボタン専用のアイコン画像
-          (maya_live_sync_icon.png / sp_to_aiStandardSurface_icon.png)
-          に対応。従来はこの2つのボタンだけ Maya 標準アイコンのままで
-          あった(UDIMボタンのみ専用アイコン対応済みだった)ため統一した。
-          専用アイコンが同じフォルダに無い場合は、これまで通り標準の
-          pythonFamily.png にフォールバックする。
-    1.0.0:
-        - 初版(SemVer導入)。
+    リポジトリ直下の CHANGELOG.md(sp_maya_livesync/install.py の節)を参照。
 """
 
-__version__ = "1.0.4"
+__version__ = "1.0.5"
 
 import os
 import sys
@@ -114,6 +71,11 @@ def onMayaDroppedPythonFile(*args, **kwargs):
             button=["OK"],
         )
 
+
+# --- コピー元 ---------------------------------------------------------------
+#  配布フォルダでは Maya 側のファイルを install.py の隣の maya/ に置く
+#  (_find_source_dir() を参照)。
+MAYA_SUBDIR = "maya"
 
 # --- コピー対象ファイル ---------------------------------------------------
 #  required=True のものが見つからない場合はインストールを中止する。
@@ -256,8 +218,8 @@ def _copy_tools(source_dir):
         if not os.path.isfile(src):
             if entry["required"]:
                 raise RuntimeError(
-                    "'{0}' がインストーラと同じフォルダに見つかりません。"
-                    "install.py と一緒に配置してください。".format(name)
+                    "'{0}' が見つかりません({1})。"
+                    "install.py の隣の maya フォルダごと配置してください。".format(name, source_dir)
                 )
             else:
                 print("[Live Sync Installer] Optional file not found, skipped: {0}".format(name))
@@ -655,8 +617,22 @@ def _register_autostart():
         return False
 
 
+def _find_source_dir(installer_dir):
+    """コピー元のフォルダを返す。
+
+    2026.12.04(フォルダ構成の整理): 配布フォルダでは Maya 側のファイルを
+    install.py の隣の maya/ フォルダにまとめた。maya/ に本体があれば
+    そこを使い、無ければ従来どおり install.py と同じフォルダを使う
+    (全ファイルを1つのフォルダに置いていた従来の配置もそのまま動く)。
+    """
+    sub = os.path.join(installer_dir, MAYA_SUBDIR)
+    if os.path.isfile(os.path.join(sub, "maya_live_sync.py")):
+        return sub
+    return installer_dir
+
+
 def _run():
-    source_dir = os.path.dirname(os.path.abspath(__file__))
+    source_dir = _find_source_dir(os.path.dirname(os.path.abspath(__file__)))
 
     copied = _copy_tools(source_dir)
     _ensure_importable()
@@ -754,9 +730,9 @@ def _run():
     for name in copied:
         lines.append("  - {0}（最新の内容に更新済み）".format(name))
     if not has_aiss:
-        lines.append("  * sp_to_aiStandardSurface.py は同じフォルダに無かったため未導入です。")
+        lines.append("  * sp_to_aiStandardSurface.py が maya フォルダに無かったため未導入です。")
     if not has_udim:
-        lines.append("  * udim_setup.py は同じフォルダに無かったため未導入です。")
+        lines.append("  * udim_setup.py が maya フォルダに無かったため未導入です。")
 
     lines.append("")
     lines.append("[シェルフボタン]")

@@ -41,12 +41,12 @@ jobs:
         run: python -m pip install "pytest>=8,<10" "numpy>=1.26,<3"
 
       - name: Byte-compile sources
-        run: git ls-files -z -- 'sp_maya_livesync/*.py' | xargs -0 python -m py_compile
+        run: git ls-files -z -- 'sp_maya_livesync/*.py' 'dev/*.py' | xargs -0 python -m py_compile
 
       - name: Run tests
         # test_maya_live_sync.py は maya.standalone(Maya 本体)が必要なため CI では対象外。
         # ほかのテストは除外しない。
         run: >-
           python -m pytest -q -p no:cacheprovider
-          sp_maya_livesync/tests
-          --ignore=sp_maya_livesync/tests/test_maya_live_sync.py
+          dev/sp_maya_livesync/tests
+          --ignore=dev/sp_maya_livesync/tests/test_maya_live_sync.py
