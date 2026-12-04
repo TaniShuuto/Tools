@@ -108,7 +108,15 @@ import maya.cmds as cmds
 # GUIの追加(ステータスラベル・ボタン)のみで、assign_textures_for_prefix()
 # 等のマテリアル生成ロジック自体には手を入れていないため、SemVerの
 # ルールに従いMINORを上げる。
-__version__ = "1.1.0"
+#
+# 2026.12.04(不具合修正): チャンネル判定を「辞書順で名前のどこかに含まれる
+# か」から「名前のどの位置に識別子があるか」へ変更した。マテリアル名に
+# ao/nor/gloss/metal 等を含むと(例: M_kao_BaseColor)、BaseColor 等が別
+# チャンネルと誤判定され別マテリアルに分かれていた。あわせて、Glossiness
+# の反転判定もファイル名全体ではなく判定された識別子で行うようにした。
+# 詳細は _classify_texture_name() 直前のコメントを参照。既存の正しく
+# 判定できていた命名の結果は変えない不具合修正のため PATCH を上げる。
+__version__ = "1.1.1"
 
 # -------------------------------------------------------
 #  Displacement tuning defaults (旧v2.1)
@@ -204,35 +212,150 @@ UNKNOWN_GROUP = "(unrecognized)"
 #  Prefix detection
 # ============================================================
 
-def _detect_texture_type(basename_lower):
+# 2026.12.04(不具合修正): 従来の _detect_texture_type() は「ファイル名の
+# どこかにチャンネル名の文字列が含まれるか」を TEXTURE_PATTERNS の辞書順で
+# 調べていた。そのためマテリアル名(プレフィックス)の一部が別チャンネルの
+# 識別子に当たると誤判定していた。例: "M_kao_BaseColor" は "k[ao]" が AO
+# パターン r"ao(?!.*normal)" に先に当たり AO と判定され、さらにプレフィックス
+# 抽出(末尾一致前提)にも失敗して "M_kao_BaseColor" という別マテリアルに
+# 分かれていた。1.0.1 で baseColor を辞書の最後へ移した際に顕在化した。
+# 同様に "nor"(honor)・"gloss"(glossy)・"metal"・"spec"・"disp" 等を
+# 含むマテリアル名でも起きる。
+#
+# 対応として、辞書順ではなく「ファイル名のどの位置に識別子があるか」で
+# 優先度を決める方式に変更した(_classify_texture_name())。
+#   段1 末尾  : 名前の末尾で終わり、直前が区切り(_ - . 空白)/先頭/
+#               camelCase境界の識別子。SP標準の "<セット名>_<チャンネル>"。
+#   段2 先頭  : 名前の先頭から始まり、直後が区切り/camelCase境界の識別子。
+#               "<チャンネル>_<セット名>" という前置き命名。
+#   段3 中間  : 前後とも区切りで切れている(単語として独立した)識別子の
+#               うち、最も後ろにあるもの。例: "M_kao_BaseColor_v2"。
+#   段4 救済  : 区切りを問わず最も後ろで終わる識別子(従来に近い挙動)。
+#               例: 区切りの無い全小文字名 "mkaobasecolor"。
+# 同じ段の中で候補が並ぶ場合は、より長い一致(=より具体的な識別子)を
+# 優先する。例: 末尾の "EmissiveColor" は "color"(baseColor) より
+# "emissivecolor"(emissive) が長いので emissive になる。
+_NAME_SEPARATORS = "_-. "
+
+
+def _is_left_boundary(name, start):
+    """name[start] の直前が識別子の区切りとして扱える位置か。"""
+    if start == 0:
+        return True
+    prev = name[start - 1]
+    if prev in _NAME_SEPARATORS:
+        return True
+    # camelCase境界(例: "kaoBaseColor" の "B")。大文字小文字を保った
+    # 元の名前でのみ判定でき、全小文字/全大文字の名前では成立しない。
+    return prev.islower() and name[start].isupper()
+
+
+def _is_right_boundary(name, end):
+    """name[end] の直前で識別子が切れていると扱える位置か。"""
+    if end == len(name):
+        return True
+    nxt = name[end]
+    if nxt in _NAME_SEPARATORS:
+        return True
+    return name[end - 1].islower() and nxt.isupper()
+
+
+def _classify_texture_name(basename):
     """
-    Return (tex_type, info, matched_pattern) for a filename
-    (lowercase, no extension), or (None, None, None) if no pattern matches.
+    拡張子を除いたファイル名からチャンネル種別と、識別子の位置を求める。
+
+    戻り値は (tex_type, info, matched_pattern, start, end, tier)。
+    どのパターンにも当たらなければ全て None。
+    tier は 1(末尾)/2(先頭)/3(中間の独立した単語)/4(救済)。
+    basename は大文字小文字を保ったまま渡すこと(camelCase境界の判定に
+    使う)。小文字化済みの名前を渡しても動くが、camelCase境界は使えない。
     """
-    for tex_type, info in TEXTURE_PATTERNS.items():
+    name = basename
+    lower = name.lower()
+    n = len(name)
+
+    candidates = []
+    for order, (tex_type, info) in enumerate(TEXTURE_PATTERNS.items()):
         for pattern in info["patterns"]:
-            if re.search(pattern, basename_lower, re.IGNORECASE):
-                return tex_type, dict(info), pattern
-    return None, None, None
+            rx = re.compile(pattern, re.IGNORECASE)
+            for i in range(n):
+                m = rx.match(lower, i)
+                if not m or m.end() == m.start():
+                    continue
+                candidates.append((tex_type, pattern, m.start(), m.end(), order))
+
+    if not candidates:
+        return None, None, None, None, None, None
+
+    def left_ok(c):
+        return _is_left_boundary(name, c[2])
+
+    def right_ok(c):
+        return _is_right_boundary(name, c[3])
+
+    tiers = (
+        # (段番号, 条件, 並べ替えキー: 小さいものを採用)
+        (1, lambda c: c[3] == n and left_ok(c),
+         lambda c: (c[2], c[4])),                 # 末尾: 最も長い(開始が早い)
+        (2, lambda c: c[2] == 0 and right_ok(c),
+         lambda c: (-c[3], c[4])),                # 先頭: 最も長い(終了が遅い)
+        (3, lambda c: left_ok(c) and right_ok(c),
+         lambda c: (-c[3], c[2], c[4])),          # 中間: 最も後ろ, 次に長い
+        (4, lambda c: True,
+         lambda c: (-c[3], c[2], c[4])),          # 救済: 最も後ろ, 次に長い
+    )
+    for tier, cond, key in tiers:
+        hits = [c for c in candidates if cond(c)]
+        if hits:
+            tex_type, pattern, start, end, _order = min(hits, key=key)
+            return (tex_type, dict(TEXTURE_PATTERNS[tex_type]), pattern,
+                    start, end, tier)
+    return None, None, None, None, None, None  # pragma: no cover
 
 
-def _extract_prefix(filename, pattern):
+def _detect_texture_type(basename):
     """
-    Strip the texture-type suffix from a filename to get the material prefix,
-    using the SAME pattern that _detect_texture_type matched. This keeps
-    prefix extraction consistent with type detection so e.g. BaseColor and
-    Normal maps for the same material end up with the same prefix.
+    Return (tex_type, info, matched_pattern) for a filename (no extension),
+    or (None, None, None) if no pattern matches.
+
+    2026.12.04: 位置ベースの判定(_classify_texture_name)に置き換えた。
+    大文字小文字を保った名前を渡すと camelCase 境界も使える
+    (従来どおり小文字化済みの名前を渡しても動く)。
+    """
+    tex_type, info, pattern, _s, _e, _t = _classify_texture_name(basename)
+    return tex_type, info, pattern
+
+
+def _extract_prefix(filename, pattern=None):
+    """
+    Strip the texture-type identifier from a filename to get the material
+    prefix (texture set name).
     e.g. M_Glass_BaseColor.png -> "M_Glass"
          Wood_normal.png       -> "Wood"
+         M_kao_BaseColor.png   -> "M_kao"   (2026.12.04 修正)
+         BaseColor_M_kao.png   -> "M_kao"   (先頭に識別子がある命名)
+
+    2026.12.04: 種別判定と同じ _classify_texture_name() の結果(識別子の
+    位置)からプレフィックスを切り出す。判定と抽出が別々の規則で動いて
+    食い違うことを防ぐため。pattern 引数は互換のために残しているが
+    使わない。
     """
     base = os.path.splitext(os.path.basename(filename))[0]
-    base_lower = base.lower()
+    tex_type, _info, _pat, start, end, tier = _classify_texture_name(base)
+    if tex_type is None:
+        return base
+    before = base[:start].rstrip(_NAME_SEPARATORS)
+    after = base[end:].lstrip(_NAME_SEPARATORS)
+    if tier == 2:
+        prefix = after or before
+    else:
+        prefix = before or after
+    return prefix if prefix else base
 
-    m = re.search(r"[_\-\.\s]?" + pattern + r"[_\-\.\s]?$", base_lower)
-    if m:
-        prefix = base[:m.start()].rstrip("_-. ")
-        return prefix if prefix else base
-    return base
+
+def _is_gloss_pattern(pattern):
+    """判定に使われた識別子が Glossiness(Roughnessの反転)系か。"""
+    return bool(pattern) and pattern.startswith("gloss")
 
 
 def scan_prefixes(tex_dir):
@@ -246,8 +369,8 @@ def scan_prefixes(tex_dir):
         if ext not in SUPPORTED_EXT:
             continue
         full = os.path.join(tex_dir, fname)
-        base_lower = os.path.splitext(fname)[0].lower()
-        tex_type, _, pattern = _detect_texture_type(base_lower)
+        base = os.path.splitext(fname)[0]
+        tex_type, _, pattern = _detect_texture_type(base)
         if tex_type:
             prefix = _extract_prefix(fname, pattern)
         else:
@@ -410,8 +533,8 @@ def _verify_and_fix_colorspaces(file_nodes):
             continue
         if not path:
             continue
-        base_lower = os.path.splitext(os.path.basename(path))[0].lower()
-        tex_type, info, _pattern = _detect_texture_type(base_lower)
+        base = os.path.splitext(os.path.basename(path))[0]
+        tex_type, info, _pattern = _detect_texture_type(base)
         if tex_type is None:
             continue
         # 対象の node 自体は常に file ノード(呼び出し元でfile_like_nodesとして
@@ -457,8 +580,8 @@ def assign_textures_for_prefix(tex_dir, prefix, files, mat_name_override=None,
 
     for fpath in files:
         fname      = os.path.basename(fpath)
-        base_lower = os.path.splitext(fname)[0].lower()
-        tex_type, info, _pattern = _detect_texture_type(base_lower)
+        tex_type, info, matched_pattern = _detect_texture_type(
+            os.path.splitext(fname)[0])
         if tex_type is None:
             continue
 
@@ -491,8 +614,11 @@ def assign_textures_for_prefix(tex_dir, prefix, files, mat_name_override=None,
         else:
             fn = _create_file_node(fpath, info["colorSpace"], place)
             created_file_nodes.append(fn)
-            base_lower2 = os.path.splitext(os.path.basename(fpath))[0].lower()
-            is_gloss = bool(re.search(r"gloss", base_lower2))
+            # 2026.12.04: 以前はファイル名のどこかに "gloss" があれば反転
+            # していたため、"M_glossy_hair_Roughness" のようにマテリアル名に
+            # gloss を含むだけの Roughness まで誤って反転していた。実際に
+            # チャンネルとして判定された識別子が gloss 系かどうかで決める。
+            is_gloss = _is_gloss_pattern(matched_pattern)
 
             if is_gloss:
                 rev = cmds.shadingNode("reverse", asUtility=True)
@@ -882,7 +1008,7 @@ def _scan_and_build_checklist():
 
 def _tex_type_label(fpath):
     """ファイルのテクスチャ種別を表す短いラベルを返す。"""
-    base = os.path.splitext(os.path.basename(fpath))[0].lower()
+    base = os.path.splitext(os.path.basename(fpath))[0]
     tex_type, _, _pattern = _detect_texture_type(base)
     short = {
         "baseColor": "Base", "metalness": "Metal", "roughness": "Rough",
